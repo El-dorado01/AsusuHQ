@@ -1,0 +1,182 @@
+Authentication (Login Examples)
+
+# Login as Super Admin
+POST /api/auth/login
+{
+  "credential": "admin@asusuhq.com",
+  "password": "password"
+}
+# Token: {{super_admin_token}}
+
+# Login as Regular User (e.g., Aisha Bello - Founder of Unity Thrift)
+POST /api/auth/login
+{
+  "credential": "aisha@example.com",
+  "password": "password"
+}
+# Token: {{user_token}}
+
+
+Super Admin Endpoints
+
+# 1. Get All Societies (with filters)
+GET /api/super/societies?status=active&page=1
+Authorization: Bearer {{super_admin_token}}
+
+# 2. Society Detail + Documents
+GET /api/super/societies/1
+Authorization: Bearer {{super_admin_token}}
+
+# 3. Approve Society
+POST /api/super/societies/3/verify
+Authorization: Bearer {{super_admin_token}}
+{
+  "action": "approve"
+}
+
+# 4. Reject Society
+POST /api/super/societies/4/verify
+{
+  "action": "reject",
+  "reason": "Incomplete documentation"
+}
+
+# 5. Feature a Society
+PATCH /api/super/societies/1/feature
+Authorization: Bearer {{super_admin_token}}
+
+# 6. Platform Dashboard Stats
+GET /api/super/dashboard
+Authorization: Bearer {{super_admin_token}}
+
+# 7. All Users
+GET /api/super/users?search=aisha
+Authorization: Bearer {{super_admin_token}}
+
+
+Public & Authenticated User Endpoints
+
+# Recommended Societies
+GET /api/societies/recommended
+
+# Public Societies Search
+GET /api/societies/public?search=thrift
+
+# My Active Societies
+GET /api/societies/my-active
+Authorization: Bearer {{user_token}}
+
+# Pending Invites
+GET /api/invites/pending
+Authorization: Bearer {{user_token}}
+
+# Society Detail
+GET /api/societies/1
+Authorization: Bearer {{user_token}}
+
+# Next Due Date
+GET /api/societies/1/next-due
+Authorization: Bearer {{user_token}}
+
+
+Member Actions
+
+# Log Contribution (strict amount enforced)
+POST /api/societies/1/contributions
+Authorization: Bearer {{user_token}}
+{
+  "amount": 50000,
+  "date": "2025-12-10",
+  "note": "December contribution"
+}
+
+# Personal Ledger
+GET /api/societies/1/ledger
+Authorization: Bearer {{user_token}}
+
+# My Penalties
+GET /api/societies/1/penalties
+Authorization: Bearer {{user_token}}
+
+# Rotation Queue
+GET /api/societies/1/rotation
+Authorization: Bearer {{user_token}}
+
+# Request Payout
+POST /api/societies/1/payouts/request
+Authorization: Bearer {{user_token}}
+{
+  "amount": 500000,
+  "defer": false,
+  "note": "My turn this cycle"
+}
+
+# Defer Payout
+POST /api/societies/1/payouts/request
+{
+  "defer": true
+}
+
+
+Executive Actions (Founder/Co-Founder)
+
+# Invite Member
+POST /api/admin/societies/1/members
+Authorization: Bearer {{founder_token}}
+{
+  "email": "mercy@example.com"
+}
+
+# Remove Member
+DELETE /api/admin/societies/1/members/10
+Authorization: Bearer {{founder_token}}
+
+# Update Settings
+PATCH /api/admin/societies/1/settings
+Authorization: Bearer {{founder_token}}
+{
+  "contribution_amount": 60000,
+  "late_fee": 7000
+}
+
+# Pending Requests (Join + Payout)
+GET /api/admin/societies/1/requests
+Authorization: Bearer {{founder_token}}
+
+# Approve Payout Request
+POST /api/admin/societies/1/requests/approve
+Authorization: Bearer {{founder_token}}
+{
+  "request_id": 5,
+  "action": "approve"
+}
+
+# Reject Payout
+POST /api/admin/societies/1/requests/approve
+{
+  "request_id": 5,
+  "action": "reject",
+  "reason": "Insufficient contributions"
+}
+
+# Waive Penalty
+POST /api/admin/societies/1/penalties/42/waive
+Authorization: Bearer {{founder_token}}
+{
+  "reason": "First-time offender"
+}
+
+
+Invite Flow
+
+# Accept Invite
+POST /api/societies/2/accept-invite
+Authorization: Bearer {{invited_user_token}}
+
+# Reject Invite
+POST /api/societies/2/reject-invite
+Authorization: Bearer {{invited_user_token}}
+
+# Accept Co-Founder Role
+POST /api/societies/3/accept-co-founder
+Authorization: Bearer {{co_founder_token}}

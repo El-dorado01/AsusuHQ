@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
 use App\Models\User;
+use App\Models\UserProfile;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Hash;
@@ -68,5 +69,23 @@ class AuthController extends Controller
     public function me(Request $request)
     {
         return response()->json($request->user());
+    }
+
+    public function logout(Request $request)
+    {
+        // Revoke all tokens for the authenticated user
+        // This logs the user out from all devices/sessions
+        // $request->user()->tokens()->delete();
+
+        // Alternative options (uncomment one if preferred):
+        // 1. Revoke only the current token (single device logout):
+        $request->user()->currentAccessToken()->delete();
+
+        // 2. Revoke specific tokens by name or ID if you manage multiple:
+        // $request->user()->tokens()->where('name', 'api-token')->delete();
+
+        return response()->json([
+            'message' => 'Successfully logged out',
+        ]);
     }
 }

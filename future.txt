@@ -1,0 +1,2 @@
+Allow grace period (e.g., 3 days after due date)
+Multiple missed periods = compounded penalties
