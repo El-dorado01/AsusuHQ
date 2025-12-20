@@ -16,6 +16,9 @@ class Society extends Model
         'avatar',
     ];
 
+    // In Society model
+    protected $appends = ['avatar_url'];
+
     public function founder() 
     { 
         return $this->belongsTo(User::class, 'founder_id'); 
@@ -45,7 +48,7 @@ class Society extends Model
         if ($this->avatar) {
             return asset('storage/' . $this->avatar);
         }
-        return asset('images/default-society-avatar.png'); // Optional: provide a default
+        return asset('images/default-society-avatar.jpg'); // Optional: provide a default
     }
 
     public function documents()

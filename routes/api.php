@@ -15,7 +15,7 @@ Route::post('/auth/login', [AuthController::class, 'login']);
 
 // Public password reset routes
 Route::post('/auth/password/forgot', [PasswordController::class, 'forgot']);
-Route::post('/auth/password/reset', [PasswordController::class, 'reset']);
+Route::post('/auth/password/reset', [PasswordController::class, 'resetWithOtp']);
 
 // Public/General
 Route::get('/societies/recommended', [SocietyController::class, 'recommended']);

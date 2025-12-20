@@ -19,12 +19,14 @@ class AuthController extends Controller
             'name' => ['required', 'string', 'max:255'],
             'email' => ['nullable', 'string', 'email', 'max:255', 'unique:users'],
             'phone' => ['nullable', 'string', 'max:255', 'unique:users'],
-            'password' => ['required', Password::defaults()],
+            'password' => ['required', 'confirmed', 'min:8'], // 'confirmed' checks password_confirmation
         ]);
 
         // Ensure at least email or phone is provided
         if (!$request->email && !$request->phone) {
-            throw ValidationException::withMessages(['email' => 'Email or phone is required.']);
+            throw ValidationException::withMessages([
+                'email' => 'Either email or phone is required.',
+            ]);
         }
 
         $user = User::create([
@@ -79,7 +81,7 @@ class AuthController extends Controller
 
         // Alternative options (uncomment one if preferred):
         // 1. Revoke only the current token (single device logout):
-        $request->user()->currentAccessToken()->delete();
+        $request->user()->currentAccessToken()->delete;
 
         // 2. Revoke specific tokens by name or ID if you manage multiple:
         // $request->user()->tokens()->where('name', 'api-token')->delete();

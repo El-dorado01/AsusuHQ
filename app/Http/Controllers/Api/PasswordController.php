@@ -9,6 +9,9 @@ use Illuminate\Support\Facades\Hash;
 use Illuminate\Validation\Rules\Password as PasswordRule;
 use Illuminate\Validation\ValidationException;
 use App\Models\User;
+use App\Notifications\PasswordResetOtpNotification;
+use Carbon\Carbon;
+use Illuminate\Support\Facades\DB;
 
 class PasswordController extends Controller
 {
@@ -19,21 +22,29 @@ class PasswordController extends Controller
     public function forgot(Request $request)
     {
         $request->validate([
-            'email' => 'required|email',
+            'email' => 'required|email|exists:users,email',
         ]);
 
-        $status = Password::sendResetLink(
-            $request->only('email')
+        $email = $request->email;
+        $user = User::where('email', $email)->first();
+
+        // Generate 6-digit OTP
+        $otp = rand(100000, 999999);
+
+        // Store hashed OTP in password_reset_tokens table
+        DB::table('password_reset_tokens')->updateOrInsert(
+            ['email' => $email],
+            [
+                'token' => Hash::make($otp),
+                'created_at' => Carbon::now(),
+            ]
         );
 
-        if ($status === Password::RESET_LINK_SENT) {
-            return response()->json([
-                'message' => __('A password reset link has been sent to your email.'),
-            ]);
-        }
+        // Send OTP via Notification
+        $user->notify(new PasswordResetOtpNotification($otp));
 
-        throw ValidationException::withMessages([
-            'email' => [trans($status)],
+        return response()->json([
+            'message' => 'A 6-digit OTP has been sent to your email.',
         ]);
     }
 
@@ -65,6 +76,49 @@ class PasswordController extends Controller
 
         throw ValidationException::withMessages([
             'email' => [trans($status)],
+        ]);
+    }
+
+    public function resetWithOtp(Request $request)
+    {
+        $request->validate([
+            'email' => 'required|email',
+            'otp' => 'required|digits:6',
+            'password' => 'required|confirmed|min:8',
+        ]);
+
+        $record = DB::table('password_reset_tokens')
+                    ->where('email', $request->email)
+                    ->first();
+
+        if (!$record || !Hash::check($request->otp, $record->token)) {
+            throw ValidationException::withMessages([
+                'otp' => 'Invalid or expired OTP.',
+            ]);
+        }
+
+        // Check expiration (15 minutes)
+        if (Carbon::parse($record->created_at)->addMinutes(15)->isPast()) {
+            throw ValidationException::withMessages([
+                'otp' => 'OTP has expired.',
+            ]);
+        }
+
+        // Reset password
+        $user = User::where('email', $request->email)->first();
+        $user->password = Hash::make($request->password);
+        $user->save();
+
+        // Delete the OTP record
+        DB::table('password_reset_tokens')->where('email', $request->email)->delete();
+
+        // Auto-login and return token (like login/register)
+        $token = $user->createToken('api-token')->plainTextToken;
+
+        return response()->json([
+            'message' => 'Password reset successfully.',
+            'user' => $user,
+            'token' => $token,
         ]);
     }
 }

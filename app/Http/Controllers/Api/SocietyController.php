@@ -48,26 +48,23 @@ class SocietyController extends Controller
 
     public function recommended()
     {
-        $societies = Society::where('is_public', true)
+        $query = Society::where('is_public', true)
             ->where('verified', true)
             ->where('featured', true)
-            ->orWhere(function ($q) {
-                $q->where('is_public', true)->where('verified', true);
-            })
-            ->inRandomOrder()
-            ->limit(10)
-            ->get();
+            ->orWhereRaw('1 = 1');
 
-        return response()->json($societies);
+        return response()->json($query->inRandomOrder()->paginate(4));
     }
 
     public function publicSocieties(Request $request)
     {
         $query = Society::where('is_public', true)->where('verified', true);
+
         if ($request->search) {
             $query->where('name', 'like', '%' . $request->search . '%');
         }
-        return response()->json($query->paginate(10));
+
+        return response()->json($query->paginate(4));
     }
 
     public function myActiveSocieties(Request $request)
@@ -124,47 +121,72 @@ class SocietyController extends Controller
 
     public function show(Request $request, $id)
     {
-        $user = $request->user();
-        $society = Society::with(['settings', 'founder:id,name,email', 'coFounder:id,name,email'])
+        $user = $request->user(); // May be null if not authenticated
+
+        // Load society with settings and founder/co-founder (including their profiles for avatars)
+        $society = Society::with([
+                'settings',
+                'founder:id,name,email', 
+                'founder.profile',           // ← Load founder profile for avatar_url
+                'coFounder:id,name,email',
+                'coFounder.profile',         // ← Load co-founder profile for avatar_url
+            ])
             ->withCount(['members as total_members' => function ($query) {
                 $query->where('status', 'active');
             }])
             ->findOrFail($id);
 
-        // Authorization: Check if user can view this society
-        $membership = $user->societies()
-            ->where('societies.id', $id)
-            ->first();
+        // Get up to 5 active members
+        $activeMembers = $society->members()
+            ->wherePivot('status', 'active')
+            ->limit(5)
+            ->inRandomOrder()
+            ->get();
 
-        $isMember = $membership !== null;
-        $isPending = $isMember && $membership->pivot->status === 'pending';
-        $isActive = $isMember && $membership->pivot->status === 'active';
+        // Load their profiles for avatar_url
+        if ($activeMembers->isNotEmpty()) {
+            $activeMembers->load('profile');
+        }
 
-        // Public societies: anyone can view
-        // Private societies: only active/pending members can view
+        // Default values
+        $role = 'viewer';
+        $isMember = false;
+        $canManage = false;
+        $membershipStatus = 'none';
+        $canJoin = $society->is_public;
+
+        if ($user) {
+            $membership = $user->societies()
+                ->where('societies.id', $id)
+                ->first();
+
+            $isMember = $membership !== null;
+
+            if ($isMember) {
+                if ($society->founder_id === $user->id) {
+                    $role = 'founder';
+                } elseif ($society->co_founder_id === $user->id) {
+                    $role = 'co-founder';
+                } elseif ($membership->pivot->role === 'executive') {
+                    $role = 'executive';
+                } else {
+                    $role = 'member';
+                }
+
+                $membershipStatus = $membership->pivot->status === 'pending' ? 'pending' : 'active';
+            }
+
+            $canManage = in_array($role, ['founder', 'co-founder', 'executive']);
+            $canJoin = !$isMember && $society->is_public;
+        }
+
+        // Private society check
         if (!$society->is_public && !$isMember) {
             return response()->json([
                 'message' => 'This society is private. You must be invited to view it.'
             ], 403);
         }
 
-        // Determine user's role
-        $role = 'viewer'; // default for non-members viewing public societies
-        if ($isMember) {
-            if ($society->founder_id === $user->id) {
-                $role = 'founder';
-            } elseif ($society->co_founder_id === $user->id) {
-                $role = 'co-founder';
-            } elseif ($membership->pivot->role === 'executive') {
-                $role = 'executive';
-            } else {
-                $role = 'member';
-            }
-        }
-
-        $canManage = in_array($role, ['founder', 'co-founder', 'executive']);
-
-        // Build response
         return response()->json([
             'society' => [
                 'id' => $society->id,
@@ -175,16 +197,23 @@ class SocietyController extends Controller
                 'verified' => $society->verified,
                 'total_members' => $society->total_members,
                 'created_at' => $society->created_at,
+
+                // Founder with avatar
                 'founder' => $society->founder ? [
                     'id' => $society->founder->id,
                     'name' => $society->founder->name,
                     'email' => $society->founder->email,
+                    'avatar_url' => $society->founder->profile?->avatar_url,
                 ] : null,
+
+                // Co-founder with avatar
                 'co_founder' => $society->coFounder ? [
                     'id' => $society->coFounder->id,
                     'name' => $society->coFounder->name,
                     'email' => $society->coFounder->email,
+                    'avatar_url' => $society->coFounder->profile?->avatar_url,
                 ] : null,
+
                 'settings' => $society->settings ? [
                     'contribution_amount' => $society->settings->contribution_amount,
                     'frequency' => $society->settings->frequency,
@@ -192,10 +221,20 @@ class SocietyController extends Controller
                     'late_fee' => $society->settings->late_fee,
                     'rotation_queue' => $society->settings->rotation_queue,
                 ] : null,
+
                 'user_role' => $role,
-                'membership_status' => $isPending ? 'pending' : ($isActive ? 'active' : 'none'),
+                'membership_status' => $membershipStatus,
                 'can_manage' => $canManage,
-                'can_join' => !$isMember && $society->is_public,
+                'can_join' => $canJoin,
+
+                // Active members with avatars
+                'active_members' => $activeMembers->map(function ($member) {
+                    return [
+                        'id' => $member->id,
+                        'name' => $member->name,
+                        'avatar_url' => $member->profile?->avatar_url,
+                    ];
+                })->toArray(),
             ]
         ]);
     }
@@ -603,7 +642,7 @@ class SocietyController extends Controller
         $expectedAmount = $settings->contribution_amount;
 
         $validated = $request->validate([
-            'amount' => ['required', 'numeric', 'min:0.01', new ExactAmount($expectedAmount)],,
+            'amount' => ['required', 'numeric', 'min:0.01', new ExactAmount($expectedAmount)],
             'date' => 'required|date|before_or_equal:today',
             'note' => 'nullable|string|max:255',
         ]);
